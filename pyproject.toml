@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vecopt"
+version = "0.1.0"
+description = "Verifiable RL (GRPO) post-training and execution-proof engine for Python/Pandas vectorization."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0.0",
+    "pandas>=2.2.0",
+    "polars>=1.0.0",
+    "pyarrow>=17.0.0",
+    "psutil>=6.0.0",
+    "typer>=0.12.0",
+]
+
+[project.optional-dependencies]
+ml = [
+    "torch>=2.5.0",
+    "transformers>=4.46.0",
+    "accelerate>=1.0.0",
+]
+miner = [
+    "datasets>=3.0.0",
+]
+train = [
+    "peft>=0.14.0",
+    "trl>=0.15.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.7.0",
+]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu128", marker = "sys_platform == 'win32' or sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[project.scripts]
+vecopt = "vecopt.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vecopt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
