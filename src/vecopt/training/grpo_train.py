@@ -12,7 +12,11 @@ from vecopt.rewards import compute_reward
 from vecopt.sandbox import SandboxSession, evaluate_candidate
 from vecopt.schemas import load_tasks_jsonl
 from vecopt.training.ref_cache import CachedTaskEval, load_ref_cache, precompute_ref_cache
-from vecopt.training.utils import build_default_lora_config, filter_supported_kwargs
+from vecopt.training.utils import (
+    build_default_lora_config,
+    filter_supported_kwargs,
+    resolve_compute_dtype,
+)
 
 
 def _completion_to_text(completion: Any) -> str:
@@ -99,7 +103,6 @@ def run_grpo_training(
 ) -> Path:
     """Run LoRA GRPO training against cached ReferenceBundles and SandboxSession."""
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
-    import torch
     from datasets import Dataset
     from transformers import AutoModelForCausalLM, AutoTokenizer
     from trl import GRPOConfig, GRPOTrainer
@@ -130,9 +133,8 @@ def run_grpo_training(
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    use_cuda = torch.cuda.is_available()
-    use_bf16 = use_cuda and torch.cuda.is_bf16_supported()
-    dtype = torch.bfloat16 if use_bf16 else (torch.float16 if use_cuda else torch.float32)
+    resolved_device, dtype, use_bf16, use_fp16 = resolve_compute_dtype("auto")
+    use_cuda = resolved_device == "cuda"
 
     model = AutoModelForCausalLM.from_pretrained(
         model_path_or_id,
@@ -157,7 +159,7 @@ def run_grpo_training(
         "logging_steps": 1,
         "save_steps": save_steps,
         "bf16": use_bf16,
-        "fp16": use_cuda and not use_bf16,
+        "fp16": use_fp16,
         "gradient_checkpointing": True,
         "report_to": "none",
     }

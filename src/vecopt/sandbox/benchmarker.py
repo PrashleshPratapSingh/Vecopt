@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import os
 import pickle
 import queue
 import struct
@@ -33,11 +34,16 @@ class SandboxSession:
         self._lock = threading.Lock()
 
     def _start(self) -> subprocess.Popen[bytes]:
+        env = os.environ.copy()
+        # Keep worker execution single-threaded so Polars/BLAS pools don't thrash against PyTorch/host load.
+        for var in ("POLARS_MAX_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+            env.setdefault(var, "1")
         proc = subprocess.Popen(
             [sys.executable, "-m", "vecopt.sandbox.worker", "--serve"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
+            env=env,
         )
         self._proc = proc
         return proc
@@ -87,7 +93,7 @@ class SandboxSession:
             if proc is None or proc.poll() is not None:
                 proc = self._start()
                 # Ensure cold import is excluded from short candidate execution budgets.
-                self._exchange(proc, {"mode": "ping"}, timeout_s=max(timeout_s, 30.0))
+                self._exchange(proc, {"mode": "ping"}, timeout_s=max(timeout_s, 60.0))
             return self._exchange(proc, payload, timeout_s=timeout_s)
 
     def _exchange(

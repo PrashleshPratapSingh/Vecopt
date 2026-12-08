@@ -21,6 +21,7 @@ from vecopt.fuzz import generate_fast_cases, generate_scale_case
 from vecopt.rewards import compute_reward
 from vecopt.sandbox import SandboxSession, compute_reference_bundle, evaluate_candidate
 from vecopt.schemas import RewardBreakdown, SandboxResult, TaskSpec, load_tasks_jsonl
+from vecopt.training.utils import resolve_compute_dtype
 
 
 @dataclass(slots=True)
@@ -46,21 +47,13 @@ def _load_model_and_tokenizer(
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     try:
-        import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        resolved_device, dtype, _, _ = resolve_compute_dtype(device)
     except ImportError as exc:
         raise RuntimeError(
             "ML dependencies not installed. Run `uv sync --extra ml` first."
         ) from exc
-
-    resolved_device = "cuda" if (device == "auto" and torch.cuda.is_available()) else device
-    if resolved_device == "auto":
-        resolved_device = "cpu"
-
-    if resolved_device == "cuda":
-        dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-    else:
-        dtype = torch.float32
 
     typer.echo(f"Loading model `{model_id}` on device={resolved_device} dtype={dtype}...")
     tokenizer = AutoTokenizer.from_pretrained(model_id)

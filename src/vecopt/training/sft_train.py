@@ -7,7 +7,11 @@ import os
 from pathlib import Path
 from typing import Any
 
-from vecopt.training.utils import build_default_lora_config, filter_supported_kwargs
+from vecopt.training.utils import (
+    build_default_lora_config,
+    filter_supported_kwargs,
+    resolve_compute_dtype,
+)
 
 
 def run_sft_training(
@@ -25,7 +29,6 @@ def run_sft_training(
 ) -> Path:
     """Fine-tune a LoRA adapter on verified SFT chat pairs and optionally merge weights."""
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
-    import torch
     from datasets import Dataset
     from transformers import AutoModelForCausalLM, AutoTokenizer
     from trl import SFTConfig, SFTTrainer
@@ -54,9 +57,8 @@ def run_sft_training(
     ]
     dataset = Dataset.from_list(rendered_rows)
 
-    use_cuda = torch.cuda.is_available()
-    use_bf16 = use_cuda and torch.cuda.is_bf16_supported()
-    dtype = torch.bfloat16 if use_bf16 else (torch.float16 if use_cuda else torch.float32)
+    resolved_device, dtype, use_bf16, use_fp16 = resolve_compute_dtype("auto")
+    use_cuda = resolved_device == "cuda"
 
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
@@ -80,7 +82,7 @@ def run_sft_training(
         "lr_scheduler_type": "cosine",
         "warmup_steps": 5,
         "bf16": use_bf16,
-        "fp16": use_cuda and not use_bf16,
+        "fp16": use_fp16,
         "gradient_checkpointing": True,
         "dataset_text_field": "text",
         "max_seq_length": max_seq_length,

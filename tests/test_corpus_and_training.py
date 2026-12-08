@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from vecopt.corpus import build_merged_dataset, generate_procedural_tasks
 from vecopt.fuzz import generate_fast_cases, generate_scale_case
 from vecopt.sandbox import SandboxSession, compute_reference_bundle, evaluate_candidate
@@ -131,3 +133,22 @@ def test_build_sft_and_precompute_ref_cache(tmp_path: Path) -> None:
     cache_file = precompute_ref_cache(corpus_file, tmp_path / "refs", warmup_runs=0, timed_runs=1)
     loaded = load_ref_cache(cache_file)
     assert set(loaded.keys()) == {t.task_id for t in load_tasks_jsonl(corpus_file)}
+
+
+def test_resolve_compute_dtype_requires_ampere_for_bf16(monkeypatch: pytest.MonkeyPatch) -> None:
+    torch = pytest.importorskip("torch")
+    from vecopt.training.utils import resolve_compute_dtype
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda: True)
+
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *_args: (7, 5))
+    dev_t4, dtype_t4, bf16_t4, fp16_t4 = resolve_compute_dtype("auto")
+    assert (dev_t4, dtype_t4, bf16_t4, fp16_t4) == ("cuda", torch.float16, False, True)
+
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *_args: (8, 6))
+    dev_amp, dtype_amp, bf16_amp, fp16_amp = resolve_compute_dtype("auto")
+    assert (dev_amp, dtype_amp, bf16_amp, fp16_amp) == ("cuda", torch.bfloat16, True, False)
+
+    dev_cpu, dtype_cpu, bf16_cpu, fp16_cpu = resolve_compute_dtype("cpu")
+    assert (dev_cpu, dtype_cpu, bf16_cpu, fp16_cpu) == ("cpu", torch.float32, False, False)
